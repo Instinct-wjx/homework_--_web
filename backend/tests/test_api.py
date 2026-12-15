@@ -7,6 +7,7 @@ from sqlalchemy.orm import sessionmaker
 from fastapi.testclient import TestClient
 from app.db import Base,get_db,Admin
 from app.main import app,passwords
+from app.config import settings
 @pytest.fixture
 def clients():
     engine=create_engine('sqlite://',connect_args={'check_same_thread':False},poolclass=StaticPool)
@@ -16,9 +17,19 @@ def clients():
     app.dependency_overrides[get_db]=dependency
     with factory() as db:
         db.add(Admin(username='author',password_hash=passwords.hash('test-password-123')));db.commit()
+    previous=settings.admin_username
+    settings.admin_username='author'
     yield TestClient(app),TestClient(app)
+    settings.admin_username=previous
     app.dependency_overrides.clear();engine.dispose()
-def headers(client):return {'origin':'http://127.0.0.1:3000','x-csrf-token':client.get('/api/session').json()['csrf_token']}
+def headers(client):return {'origin':settings.public_origin,'x-csrf-token':client.get('/api/session').json()['csrf_token']}
+
+@pytest.mark.parametrize('username,password',[('wrong','test-password-123'),('author','wrong'),('wrong','wrong')])
+def test_invalid_login(clients,username,password):
+    a,_=clients
+    r=a.post('/api/admin/login',headers=headers(a),json={'username':username,'password':password})
+    assert r.status_code==401
+    assert r.json()['detail']=='密码或者用户名错误'
 def test_comment_permissions(clients):
     a,b=clients;h=headers(a)
     assert a.post('/api/topics/01/comments',json={'nickname':'小明','content':'测试'}).status_code==403

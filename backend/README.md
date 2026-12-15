@@ -3,7 +3,7 @@
 使用独立的 `.venv`，依赖及锁文件由 uv 管理。在本目录运行命令。
 
 1. `uv sync`
-2. 将 `.env.example` 复制为 `.env`，填写本地 PostgreSQL 连接。自行创建专用数据库和具有迁移权限的账号，勿使用生产超级用户。
+2. 将根目录 `.env.example/backend.env.example` 复制为 `backend/.env`，填写本地 PostgreSQL 连接和 ADMIN_USERNAME。自行创建专用数据库和具有迁移权限的账号，勿使用生产超级用户。
 3. `uv run alembic upgrade head`
 4. `uv run python -m app.create_admin`，在终端安全输入作者密码。
 5. `uv run uvicorn app.main:app --host 127.0.0.1 --port 8000`

@@ -7,6 +7,7 @@ from pwdlib import PasswordHash
 from .db import get_db,Session,Admin,Comment,now
 from .security import identity,writable,admin,budget,set_cookie,COOKIE
 from .schemas import CommentInput,LoginInput
+from .config import settings
 app=FastAPI(title='马原知识分享 API')
 passwords=PasswordHash.recommended()
 DUMMY=passwords.hash(secrets.token_urlsafe(24))
@@ -53,10 +54,12 @@ def visibility(cid:str,hidden:bool,s:Session=Depends(admin),db:DB=Depends(get_db
 @app.post('/api/admin/login')
 def login(body:LoginInput,request:Request,response:Response,s:Session=Depends(writable),db:DB=Depends(get_db)):
     budget(db,'login-ip:'+(request.client.host if request.client else 'unknown'),20,600)
-    budget(db,'login-user:'+hashlib.sha256(body.username.encode()).hexdigest(),5,600)
-    a=db.get(Admin,body.username)
+    configured=settings.admin_username.strip()
+    if not configured:raise HTTPException(503,'作者登录尚未配置')
+    budget(db,'login-user:'+hashlib.sha256(configured.encode()).hexdigest(),5,600)
+    a=db.get(Admin,configured)
     ok=passwords.verify(body.password,a.password_hash if a else DUMMY)
-    if not a or not ok:raise HTTPException(401,'用户名或密码错误')
+    if not a or not ok or not secrets.compare_digest(body.username.encode(),configured.encode()):raise HTTPException(401,'密码或者用户名错误')
     token=secrets.token_urlsafe(32)
     replacement=Session(token_hash=hashlib.sha256(token.encode()).hexdigest(),visitor_id=s.visitor_id,admin_name=a.username,csrf=secrets.token_urlsafe(32),expires_at=now()+timedelta(hours=8))
     db.delete(s);db.add(replacement);db.commit();set_cookie(response,token,28800)
